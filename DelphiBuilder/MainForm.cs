@@ -86,6 +86,17 @@ public sealed partial class MainForm : Form
         {
             if (eventArgs.KeyCode == Keys.Tab) SelectListProject();
         };
+        _favorites.BeforeExpand += (_, eventArgs) =>
+        {
+            foreach (TreeNode folder in _favorites.Nodes)
+            {
+                if (folder != eventArgs.Node && folder.IsExpanded)
+                {
+                    folder.Collapse();
+                    break;
+                }
+            }
+        };
         _favorites.AfterSelect += (_, eventArgs) =>
         {
             // Mouse clicks include retained nodes and precede the native selection change.

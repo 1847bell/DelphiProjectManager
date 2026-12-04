@@ -12,7 +12,7 @@
     <PublishSingleFile>false</PublishSingleFile>
     <RootNamespace>DelphiBuilder</RootNamespace>
     <AssemblyName>DelphiBuilder</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />

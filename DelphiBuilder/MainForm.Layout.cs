@@ -172,7 +172,7 @@ public sealed partial class MainForm
     private void RefreshFavorites(string? selectKey = null)
     {
         selectKey ??= _favorites.SelectedNode?.Name;
-        var expanded = _favorites.Nodes.Cast<TreeNode>().Where(node => node.IsExpanded).Select(node => node.Name).ToHashSet();
+        var expandedKey = _favorites.Nodes.Cast<TreeNode>().FirstOrDefault(node => node.IsExpanded)?.Name;
         Suppress(() =>
         {
             _favorites.BeginUpdate();
@@ -188,7 +188,7 @@ public sealed partial class MainForm
                             Name = "favorite:" + favorite.Id, Tag = favorite, ToolTipText = favorite.Project.FilePath
                         });
                     _favorites.Nodes.Add(node);
-                    if (expanded.Contains(node.Name) || expanded.Count == 0) node.Expand();
+                    if (node.Name == expandedKey) node.Expand();
                 }
                 if (selectKey is not null)
                 {
