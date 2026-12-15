@@ -76,11 +76,8 @@ public sealed partial class MainForm : Form
         _removeWorkspace = Ui.Button("移除", "RemoveWorkspace", (_, _) => Run(RemoveWorkspaceAsync));
         BuildLayout();
         _platform.Items.AddRange(["Win32", "Win64"]);
-        _workspaces.SelectedIndexChanged += (_, _) =>
-        {
-            if (!_suppress && _workspaces.SelectedItem is WorkspaceRecord selected && selected.Id != _workspace?.Id)
-                Run(() => SwitchWorkspaceAsync(selected));
-        };
+        _workspaces.SelectedIndexChanged += (_, _) => SelectWorkspace(_workspaces.SelectedItem);
+        _gitWorkspaces.SelectedIndexChanged += (_, _) => SelectWorkspace(_gitWorkspaces.SelectedItem);
         _projects.SelectedIndexChanged += (_, _) => SelectListProject();
         _projects.KeyUp += (_, eventArgs) =>
         {
@@ -189,6 +186,7 @@ public sealed partial class MainForm : Form
         _build.Enabled = _addFavorite.Enabled = _openExplorer.Enabled = idle && selected;
         _rescan.Enabled = idle && _workspace is not null;
         _cancelBuild.Enabled = _buildCancellation is not null && !_buildCancellation.IsCancellationRequested;
+        UpdateGitButtons(idle);
     }
 
     private void Suppress(Action action)
@@ -219,10 +217,26 @@ public sealed partial class MainForm : Form
         Suppress(() =>
         {
             _workspaces.Items.Clear();
-            foreach (var workspace in _store.GetWorkspaces()) _workspaces.Items.Add(workspace);
-            if (_workspace is not null)
-                _workspaces.SelectedItem = _workspaces.Items.Cast<WorkspaceRecord>().FirstOrDefault(item => item.Id == _workspace.Id);
+            _gitWorkspaces.Items.Clear();
+            foreach (var workspace in _store.GetWorkspaces())
+            {
+                _workspaces.Items.Add(workspace);
+                _gitWorkspaces.Items.Add(workspace);
+            }
+            RestoreWorkspaceSelection();
         });
+    }
+
+    private void SelectWorkspace(object? item)
+    {
+        if (!_suppress && item is WorkspaceRecord workspace && workspace.Id != _workspace?.Id)
+            Run(() => SwitchWorkspaceAsync(workspace));
+    }
+
+    private void RestoreWorkspaceSelection()
+    {
+        _workspaces.SelectedItem = _workspaces.Items.Cast<WorkspaceRecord>().FirstOrDefault(item => item.Id == _workspace?.Id);
+        _gitWorkspaces.SelectedIndex = _workspaces.SelectedIndex;
     }
 
     private async Task LoadWorkspaceAsync(WorkspaceRecord workspace)
@@ -233,11 +247,12 @@ public sealed partial class MainForm : Form
         _workspaceProjects = await Task.Run(() => _store.GetProjects(workspace.Id), _lifetime.Token);
         Suppress(() =>
         {
-            _workspaces.SelectedItem = _workspaces.Items.Cast<WorkspaceRecord>().FirstOrDefault(item => item.Id == workspace.Id);
+            RestoreWorkspaceSelection();
             _filter.Clear();
             ApplyFilter();
         });
         _status.Text = $"{workspace.Name} · {workspace.RootPath} · {_workspaceProjects.Count} 个项目";
+        if (_gitWorkspaces.Visible) await RefreshGitAsync();
     }
 
     private void ApplyFilter()
@@ -320,7 +335,7 @@ public sealed partial class MainForm : Form
     {
         Suppress(() =>
         {
-            _workspaces.SelectedItem = _workspaces.Items.Cast<WorkspaceRecord>().FirstOrDefault(item => item.Id == _workspace?.Id);
+            RestoreWorkspaceSelection();
             foreach (ListViewItem item in _projects.Items) item.Selected = ((ProjectRecord)item.Tag!).Id == _activeProject?.Id;
             if (_evaluation is not null)
             {
@@ -374,6 +389,7 @@ public sealed partial class MainForm : Form
         await Task.Run(() => _projectService.Save(project.FilePath, target.Configuration, target.Platform, version, output), _lifetime.Token);
         _store.AddOutputHistory(project.Id, output, _settings.OutputPathHistoryLimit);
         await ActivateProjectAsync(project, target.Configuration, target.Platform);
+        if (_gitWorkspaces.Visible) await RefreshGitAsync();
         _status.Text = "已保存到 .dproj：" + project.FilePath;
     }
 
@@ -405,9 +421,14 @@ public sealed partial class MainForm : Form
 
     private async Task RescanAsync()
     {
-        if (_workspace is null || !await ConfirmEditsAsync()) return;
+        if (_workspace is not { } workspace || !await ConfirmEditsAsync()) return;
+        await RescanWorkspaceAsync(workspace);
+    }
+
+    private async Task RescanWorkspaceAsync(WorkspaceRecord workspace)
+    {
         var previousId = _activeProject?.Id;
-        await ScanAndLoadAsync(_workspace);
+        await ScanAndLoadAsync(workspace);
         if (previousId is { } id && _store.GetProject(id) is { } project)
             await ActivateProjectAsync(project);
         else ClearProject();

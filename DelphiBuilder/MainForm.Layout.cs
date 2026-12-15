@@ -76,7 +76,22 @@ public sealed partial class MainForm
         rightSplit.Panel1.Controls.Add(middleSplit);
         rightSplit.Panel2.Controls.Add(CreateDetailsPanel());
         leftSplit.Panel2.Controls.Add(rightSplit);
-        root.Controls.Add(leftSplit, 0, 1);
+        var tabs = new TabControl { Dock = DockStyle.Fill, Name = "MainTabs" };
+        var projectsPage = new TabPage("项目管理") { Name = "ProjectManagementPage", BackColor = Ui.Background };
+        var gitPage = new TabPage("Git仓库") { Name = "GitRepositoryPage", BackColor = Ui.Background };
+        projectsPage.Controls.Add(leftSplit);
+        gitPage.Controls.Add(CreateGitPanel());
+        tabs.TabPages.Add(projectsPage);
+        tabs.TabPages.Add(gitPage);
+        tabs.Selecting += (_, args) =>
+        {
+            if (args.TabPage == gitPage && (_busy || _closing)) args.Cancel = true;
+        };
+        tabs.Selected += (_, args) =>
+        {
+            if (args.TabPage == gitPage) Run(RefreshGitAsync);
+        };
+        root.Controls.Add(tabs, 0, 1);
         root.Controls.Add(CreateFooter(), 0, 2);
         Controls.Add(root);
     }
