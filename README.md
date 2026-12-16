@@ -31,7 +31,7 @@ Windows 桌面工具，用于集中管理、配置和编译 Delphi 项目。界�
 
 ### 安装步骤
 
-1. 下载 `DelphiBuilder-win-x64.zip`。[GitHub Releases](https://github.com/1847bell/DelphiProjectManager/releases)
+1. 从 GitHub Releases 下载原生 WinForms 版 `DelphiBuilder-win-x64.zip`。TKCode.Arc 版附件为 `DelphiBuilder-TKCodeArc-win-x64.zip`，源码位于 `TKCodeArc` 分支。[GitHub Releases](https://github.com/1847bell/DelphiProjectManager/releases)
 2. 将 ZIP 完整解压到可写目录，运行 `DelphiBuilder.exe`。
 
 ### 快速开始
