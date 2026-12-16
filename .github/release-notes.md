@@ -1,8 +1,11 @@
 ## Delphi 项目管理器
 
-原生 C# / WinForms / .NET 10 桌面应用，固定中文界面，不依赖 VS Code、Node.js 或 WebView。
+### v1.2.0 更新
 
-### v1.1.0 更新
+- 新增独立的 TKCode.Arc（Avalonia）版，缩小界面字体、表格行高和留白。同样大小的窗口可显示更多项目、分支、未提交文件和日志。
+- 原生 WinForms 版继续从 `main` 分支提供。两个版本均包含项目管理、Git 仓库和可选的 MCP 接口。
+
+### 两个版本共有的功能
 
 - 主窗口分为 **项目管理** 和 **Git仓库** 两个标签页。Git 页显示本地分支、与上游相差的提交数和当前未提交的文件。
 - Git 仓库页支持 Fetch、快进更新、切换分支、提交、推送、合并和变基。使用前请安装 Git for Windows，并将 `git.exe` 加入 PATH。
@@ -13,9 +16,12 @@
 
 ### 下载与运行
 
-1. 下载 `DelphiBuilder-win-x64.zip`，解压全部文件到可写目录。
-2. 安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)，运行 `DelphiBuilder.exe`。
-3. 编译功能需要自行合法安装 Delphi XE7 / BDS 15.0；本程序不附带 Delphi 工具链。
+| 版本 | 附件 | 运行要求 | 源码分支 |
+| --- | --- | --- | --- |
+| 原生 WinForms | `DelphiBuilder-win-x64.zip` | [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0/runtime) | `main` |
+| TKCode.Arc（Avalonia） | `DelphiBuilder-TKCodeArc-win-x64.zip` | [.NET 10 Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0/runtime) | `TKCodeArc` |
+
+下载所需版本，将 ZIP 完整解压到可写目录后运行 `DelphiBuilder.exe`。同时使用两个版本时，请解压到不同目录。编译功能需要自行安装 Delphi XE7 / BDS 15.0。
 
 ZIP 不包含 .NET 运行时或用户数据库。升级前退出程序并备份 `delphi-builder.db`，覆盖应用文件时保留该数据库。
 
@@ -25,4 +31,4 @@ ZIP 不包含 .NET 运行时或用户数据库。升级前退出程序并备份 
 
 Copyright (C) 2026 AlexNiu。项目采用 **GPL-3.0-only**，完整许可证随 ZIP 一并提供；软件不附带担保。第三方依赖和素材保留其各自权利，MIT/Apache-2.0 许可和素材归属见随包分发的 `THIRD-PARTY-NOTICES.txt`。
 
-[源代码与使用说明](https://github.com/1847bell/DelphiProjectManager) · [变更记录](https://github.com/1847bell/DelphiProjectManager/blob/main/CHANGELOG.md) · [GPLv3 全文](https://github.com/1847bell/DelphiProjectManager/blob/main/LICENSE)
+[WinForms 源码与说明](https://github.com/1847bell/DelphiProjectManager/tree/main) · [TKCode.Arc 源码与说明](https://github.com/1847bell/DelphiProjectManager/tree/TKCodeArc) · [GPLv3 全文](https://github.com/1847bell/DelphiProjectManager/blob/main/LICENSE)

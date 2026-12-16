@@ -1,6 +1,6 @@
 # Delphi Project Manager · Delphi 项目管理器
 
-Windows 桌面工具，用于集中管理、配置和编译 Delphi 项目。界面使用中文，基于 C#、WinForms 和 .NET 10。
+Windows 桌面工具，用于集中管理、配置和编译 Delphi 项目。界面使用中文，基于 C#、Avalonia、TKCode.Arc 和 .NET 10。
 
 [源代码](https://github.com/1847bell/DelphiProjectManager) · [下载与发行说明](https://github.com/1847bell/DelphiProjectManager/releases) · [问题反馈](https://github.com/1847bell/DelphiProjectManager/issues) · [GPL-3.0 许可](LICENSE)
 
@@ -26,12 +26,12 @@ Windows 桌面工具，用于集中管理、配置和编译 Delphi 项目。界�
 ### 运行要求
 
 - Windows x64。
-- 运行程序需要 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)。
+- 运行程序需要 [.NET 10 Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0/runtime)。
 - 编译项目需要自行安装 Delphi XE7 / BDS 15.0。使用 Git 功能需要 [Git for Windows](https://gitforwindows.org/) 并将 `git.exe` 加入 `PATH`。
 
 ### 安装步骤
 
-1. 下载 `DelphiBuilder-win-x64.zip`。[GitHub Releases](https://github.com/1847bell/DelphiProjectManager/releases)
+1. 从 GitHub Releases 下载 `DelphiBuilder-TKCodeArc-win-x64.zip`。原生 WinForms 版的附件为 `DelphiBuilder-win-x64.zip`，源码位于 `main` 分支。[GitHub Releases](https://github.com/1847bell/DelphiProjectManager/releases)
 2. 将 ZIP 完整解压到可写目录，运行 `DelphiBuilder.exe`。
 
 ### 快速开始
@@ -141,10 +141,10 @@ dotnet build DelphiBuilder.slnx -c Release
 dotnet test DelphiBuilder.Tests/DelphiBuilder.Tests.csproj -c Release --no-build
 dotnet run --project DelphiBuilder/DelphiBuilder.csproj
 
-dotnet publish DelphiBuilder/DelphiBuilder.csproj -c Release -p:PublishProfile=Portable
+pwsh -File scripts/publish-portable.ps1
 ```
 
-`Portable` 配置将发布文件写入 `artifacts/publish/DelphiBuilder-win-x64/`，运行时需要已安装的 .NET 10 Desktop Runtime。
+打包脚本每次将程序发布到 `artifacts/publish/DelphiBuilder-win-x64/`，并更新 `artifacts/DelphiBuilder-win-x64.zip`。运行时需要已安装的 .NET 10 Runtime。
 
 ## 版权与开源许可
 

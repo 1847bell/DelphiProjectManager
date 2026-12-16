@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Avalonia.Threading;
 
 namespace DelphiBuilder;
 
@@ -38,7 +39,7 @@ public sealed partial class MainForm
 
     private async Task<McpToolResult> InvokeMcpToolAsync(string name, JsonElement arguments, CancellationToken cancellationToken)
     {
-        return await this.InvokeAsync<McpToolResult>(async _ =>
+        return await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             if (_closing || !_settings.McpEnabled)
                 return ToolError("MCP 已关闭或程序正在退出。");
@@ -61,7 +62,7 @@ public sealed partial class MainForm
                 _busy = false;
                 UpdateButtons();
             }
-        }, CancellationToken.None);
+        });
     }
 
     private async Task<McpToolResult> ExecuteMcpToolAsync(string name, JsonElement arguments, CancellationToken cancellationToken)

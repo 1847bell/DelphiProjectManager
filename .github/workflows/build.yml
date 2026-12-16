@@ -2,10 +2,10 @@ name: Build and draft release
 
 on:
   push:
-    branches: [main]
+    branches: [main, TKCodeArc]
     tags: ['v*']
   pull_request:
-    branches: [main]
+    branches: [main, TKCodeArc]
   workflow_dispatch:
     inputs:
       tag:
@@ -57,22 +57,7 @@ jobs:
         run: dotnet test DelphiBuilder.Tests/DelphiBuilder.Tests.csproj -c Release --no-build --no-restore
 
       - name: Publish and package portable app
-        run: |
-          $publishDir = Join-Path $env:RUNNER_TEMP 'DelphiBuilder-win-x64'
-          dotnet publish DelphiBuilder/DelphiBuilder.csproj -c Release --no-build --no-restore -p:PublishProfile=Portable -o "$publishDir"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path "$publishDir/LICENSE")) { throw 'Missing GPL license' }
-          if (-not (Test-Path "$publishDir/THIRD-PARTY-NOTICES.txt")) { throw 'Missing third-party license notices' }
-          $userData = Get-ChildItem $publishDir -Recurse -File | Where-Object {
-            $_.Name -match '\.(db|sqlite3?)(-(wal|shm|journal))?$'
-          }
-          if ($userData) { throw 'User databases must not be included in the package' }
-          $runtime = Get-Content "$publishDir/DelphiBuilder.runtimeconfig.json" -Raw | ConvertFrom-Json
-          if ('Microsoft.WindowsDesktop.App' -notin $runtime.runtimeOptions.frameworks.name) {
-            throw 'Expected a framework-dependent Windows Desktop application'
-          }
-          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
-          Compress-Archive -Path "$publishDir/*" -DestinationPath artifacts/DelphiBuilder-win-x64.zip -Force
+        run: ./scripts/publish-portable.ps1 -NoBuild
 
       - name: Upload portable ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -107,6 +92,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
+          $asset = 'artifacts/DelphiBuilder-TKCodeArc-win-x64.zip'
+          Move-Item artifacts/DelphiBuilder-win-x64.zip $asset
           $title = "Delphi 项目管理器 $env:RELEASE_TAG"
           $release = gh release view "$env:RELEASE_TAG" --json isDraft 2>$null
           if ($LASTEXITCODE -eq 0) {
@@ -115,8 +102,8 @@ jobs:
             }
             gh release edit "$env:RELEASE_TAG" --draft=true --title "$title" --notes-file .github/release-notes.md --target "$env:GITHUB_SHA"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release upload "$env:RELEASE_TAG" artifacts/DelphiBuilder-win-x64.zip --clobber
+            gh release upload "$env:RELEASE_TAG" $asset --clobber
           } else {
-            gh release create "$env:RELEASE_TAG" artifacts/DelphiBuilder-win-x64.zip --draft --title "$title" --notes-file .github/release-notes.md --target "$env:GITHUB_SHA"
+            gh release create "$env:RELEASE_TAG" $asset --draft --title "$title" --notes-file .github/release-notes.md --target "$env:GITHUB_SHA"
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

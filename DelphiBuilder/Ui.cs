@@ -1,113 +1,121 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+
 namespace DelphiBuilder;
 
 internal static class Ui
 {
-    public static readonly Color Background = Color.FromArgb(244, 246, 249);
-    public static readonly Color Accent = Color.FromArgb(35, 91, 168);
+    public const double BodyFontSize = 12;
 
-    public static Button Button(string text, string name, EventHandler? click = null)
+    public static TKCode.Arc.Button Button(string text, string name, Action? click = null)
     {
-        var button = new Button
+        var button = new TKCode.Arc.Button
         {
-            Text = text, Name = name, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(8, 4, 8, 4), Margin = new Padding(3), UseVisualStyleBackColor = true
+            Content = text, Name = name, Variant = TKCode.Arc.ButtonVariant.Secondary
         };
-        if (click is not null) button.Click += click;
+        if (click is not null) button.Click += (_, _) => click();
         return button;
     }
 
-    public static FlowLayoutPanel Toolbar(params Control[] controls)
+    public static TKCode.Arc.Input Input(string name) => new() { Name = name };
+
+    public static WrapPanel Toolbar(params Control[] controls)
     {
-        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-        panel.Controls.AddRange(controls);
+        var panel = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
+        foreach (var control in controls) panel.Children.Add(control);
         return panel;
     }
 
-    public static TableLayoutPanel Table(int columns = 1)
+    public static WrapPanel CompactToolbar(params TKCode.Arc.Button[] buttons)
     {
-        var table = new TableLayoutPanel
-        {
-            ColumnCount = columns, Dock = DockStyle.Fill, Padding = new Padding(8), BackColor = Color.White,
-            Margin = new Padding(4)
-        };
-        for (var index = 0; index < columns; index++)
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
-        return table;
+        foreach (var button in buttons) button.Size = TKCode.Arc.ControlSize.Small;
+        return Toolbar(buttons);
     }
 
-    public static Label Heading(string text) => new()
+    public static TextBlock Heading(string text) => new()
     {
-        Text = text, AutoSize = true, Font = new Font("Microsoft YaHei UI", 10, FontStyle.Bold),
-        Margin = new Padding(3, 5, 3, 8)
+        Text = text, FontSize = 14, FontWeight = FontWeight.SemiBold
     };
 
-    public static void ShowError(IWin32Window owner, Exception exception) =>
-        MessageBox.Show(owner, exception.Message, "操作失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
-}
-
-internal sealed class TextPrompt : Form
-{
-    private readonly TextBox _text = new() { Dock = DockStyle.Fill, Name = "PromptValue" };
-    public string Value => _text.Text.Trim();
-
-    public TextPrompt(string title, string label, string initialValue = "")
+    public static Window Dialog(string title, string name, Control content, double width, double height = double.NaN)
     {
-        Text = title;
-        Font = new Font("Microsoft YaHei UI", 10);
-        ClientSize = new Size(440, 150);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        StartPosition = FormStartPosition.CenterParent;
-        MaximizeBox = MinimizeBox = false;
-        ShowInTaskbar = false;
-        var layout = Ui.Table();
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new Padding(3, 8, 3, 8) }, 0, 0);
-        _text.Text = initialValue;
-        layout.Controls.Add(_text, 0, 1);
-        var ok = Ui.Button("确定", "PromptOk", (_, _) =>
+        var dialog = new Window
         {
-            if (Value.Length == 0) { _text.Focus(); return; }
-            DialogResult = DialogResult.OK;
-        });
-        var cancel = Ui.Button("取消", "PromptCancel", (_, _) => DialogResult = DialogResult.Cancel);
-        var buttons = Ui.Toolbar(ok, cancel);
-        buttons.FlowDirection = FlowDirection.RightToLeft;
-        layout.Controls.Add(buttons, 0, 2);
-        Controls.Add(layout);
-        AcceptButton = ok;
-        CancelButton = cancel;
-        Shown += (_, _) => { _text.SelectAll(); _text.Focus(); };
+            Title = title, Name = name, Content = content, Width = width, Height = height,
+            SizeToContent = double.IsNaN(height) ? SizeToContent.Height : SizeToContent.Manual,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false, CanResize = false, CanMinimize = false, CanMaximize = false
+        };
+        dialog.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape) return;
+            args.Handled = true;
+            dialog.Close();
+        };
+        return dialog;
     }
-}
 
-internal sealed class FavoriteFolderPicker : Form
-{
-    private readonly ComboBox _folders = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Name = "FavoriteFolderChoice" };
-    public long FolderId => ((FavoriteFolderRecord)_folders.SelectedItem!).Id;
+    public static Task ShowErrorAsync(Window owner, Exception exception) =>
+        MessageAsync(owner, "操作失败", exception.Message);
 
-    public FavoriteFolderPicker(IReadOnlyList<FavoriteFolderRecord> folders)
+    public static Task MessageAsync(Window owner, string title, string text) =>
+        ChooseAsync(owner, title, text, ["确定"], defaultChoice: 0);
+
+    public static async Task<bool> ConfirmAsync(Window owner, string title, string text,
+        string accept = "确定", string cancel = "取消") =>
+        await ChooseAsync(owner, title, text, [accept, cancel], defaultChoice: 1) == 1;
+
+    // Zero is reserved for closing the window without choosing a button.
+    public static Task<int> ChooseAsync(Window owner, string title, string text, string[] choices, int defaultChoice)
     {
-        Text = "添加到偏好文件夹";
-        Font = new Font("Microsoft YaHei UI", 10);
-        ClientSize = new Size(420, 145);
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = false;
-        ShowInTaskbar = false;
-        _folders.DisplayMember = nameof(FavoriteFolderRecord.Name);
-        foreach (var folder in folders) _folders.Items.Add(folder);
-        if (_folders.Items.Count > 0) _folders.SelectedIndex = 0;
-        var layout = Ui.Table();
-        layout.Controls.Add(new Label { Text = "选择偏好文件夹（可在偏好区创建文件夹）", AutoSize = true }, 0, 0);
-        layout.Controls.Add(_folders, 0, 1);
-        var ok = Ui.Button("添加", "FavoriteFolderOk", (_, _) => DialogResult = DialogResult.OK);
-        ok.Enabled = folders.Count > 0;
-        var cancel = Ui.Button("取消", "FavoriteFolderCancel", (_, _) => DialogResult = DialogResult.Cancel);
-        layout.Controls.Add(Ui.Toolbar(ok, cancel), 0, 2);
-        Controls.Add(layout);
-        AcceptButton = ok;
-        CancelButton = cancel;
+        var message = new ScrollViewer
+        {
+            MaxHeight = 350,
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }
+        };
+        var body = new StackPanel { Margin = new Thickness(16), Spacing = 12, Children = { message } };
+        var dialog = Dialog(title, "ChoiceDialog", body, 480);
+        var actions = new StackPanel { Spacing = 8, Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        for (var index = 0; index < choices.Length; index++)
+        {
+            var result = index + 1;
+            var button = Button(choices[index], "Choice" + result, () => dialog.Close(result));
+            button.IsDefault = index == defaultChoice;
+            if (button.IsDefault) dialog.Opened += (_, _) => button.Focus();
+            actions.Children.Add(button);
+        }
+        body.Children.Add(actions);
+        return dialog.ShowDialog<int>(owner);
+    }
+
+    public static async Task<string?> PickFolderAsync(Window owner, string title, string? startPath = null)
+    {
+        var options = new FolderPickerOpenOptions { Title = title };
+        if (startPath is not null && Directory.Exists(startPath))
+            options.SuggestedStartLocation = await owner.StorageProvider.TryGetFolderFromPathAsync(startPath);
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(options);
+        return folders.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    public static Task<string?> PromptAsync(Window owner, string title, string label, string initialValue = "")
+    {
+        var field = Input("PromptValue");
+        field.Label = label;
+        field.Text = initialValue;
+        var body = new StackPanel { Margin = new Thickness(16), Spacing = 12, Children = { field } };
+        var dialog = Dialog(title, "TextPrompt", body, 440);
+        var ok = Button("确定", "PromptOk", () =>
+        {
+            if (field.Text?.Trim() is { Length: > 0 } value) dialog.Close(value);
+            else field.Focus();
+        });
+        ok.IsDefault = true;
+        body.Children.Add(Toolbar(ok, Button("取消", "PromptCancel", dialog.Close)));
+        dialog.Opened += (_, _) => { field.Focus(); field.SelectAll(); };
+        return dialog.ShowDialog<string?>(owner);
     }
 }

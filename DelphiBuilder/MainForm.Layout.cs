@@ -1,253 +1,230 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+
 namespace DelphiBuilder;
 
 public sealed partial class MainForm
 {
+    private readonly TKCode.Arc.Tabs _tabs = new() { Name = "MainTabs", ContentMargin = new Thickness(0, 6, 0, 0) };
+    private readonly TKCode.Arc.TabItem _gitTab = new() { Header = "Git仓库", Name = "GitRepositoryPage" };
+
+    private bool IsGitPage => _tabs.SelectedItem == _gitTab;
+    private sealed record ProjectRow(ProjectRecord Project, string RelativePath);
+
     private void BuildLayout()
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(6) };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3 };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        header.Controls.Add(new Label { Text = "Delphi 项目管理器", Font = new Font("Microsoft YaHei UI", 15, FontStyle.Bold), ForeColor = Ui.Accent, AutoSize = true, Margin = new Padding(8, 6, 3, 10) }, 0, 0);
-        header.Controls.Add(_saveLayout, 1, 0);
-        header.Controls.Add(_settingsButton, 2, 0);
-        root.Controls.Add(header, 0, 0);
+        var title = Ui.Heading("Delphi 项目管理器");
+        title.FontSize = 18;
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        header.Children.Add(title);
+        var headerActions = Ui.Toolbar(_saveLayout, _settingsButton);
+        Grid.SetColumn(headerActions, 1);
+        header.Children.Add(headerActions);
 
-        var leftSplit = new SplitContainer
+        var workspacePanel = Pane(Ui.Heading("工作区"), Ui.CompactToolbar(_addWorkspace, _removeWorkspace), _workspaces);
+        var createFolder = Ui.Button("新建文件夹", "NewFavoriteFolder", () => Run(CreateFavoriteFolderAsync));
+        var renameFolder = Ui.Button("重命名", "RenameFavoriteFolder", () => Run(RenameFavoriteFolderAsync));
+        var remove = Ui.Button("移除", "RemoveFavorite", () => Run(RemoveFavoriteAsync));
+        var up = Ui.Button("上移", "MoveFavoriteUp", () => Run(() => MoveFavoriteAsync(-1)));
+        var down = Ui.Button("下移", "MoveFavoriteDown", () => Run(() => MoveFavoriteAsync(1)));
+        _favoriteActions.AddRange([createFolder, renameFolder, remove, up, down]);
+        _favorites.AddHandler(TreeViewItem.ExpandedEvent, (_, args) =>
         {
-            Dock = DockStyle.Fill, Name = "WorkspaceSplit", Size = new Size(1470, 780), SplitterWidth = 6,
-            SplitterDistance = 225, Panel1MinSize = 180, Panel2MinSize = 940
-        };
-        var workspacePanel = Ui.Table();
-        workspacePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        workspacePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        workspacePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        workspacePanel.Controls.Add(Ui.Heading("工作区"), 0, 0);
-        workspacePanel.Controls.Add(Ui.Toolbar(_addWorkspace, _removeWorkspace), 0, 1);
-        workspacePanel.Controls.Add(_workspaces, 0, 2);
-        leftSplit.Panel1.Controls.Add(workspacePanel);
+            if (args.Source is not TreeViewItem expanded) return;
+            foreach (var folder in _favorites.Items.OfType<TreeViewItem>())
+                if (folder != expanded && folder.IsExpanded) folder.IsExpanded = false;
+        });
+        var favoritePanel = Pane(Ui.Heading("偏好项目"), Ui.CompactToolbar(createFolder, renameFolder, remove, up, down), _favorites);
 
-        var rightSplit = new SplitContainer
+        _projects.CanUserResizeColumns = true;
+        _projects.CanUserSortColumns = false;
+        _projects.CanUserReorderColumns = false;
+        _projects.Columns.Add(new DataGridTextColumn
         {
-            Dock = DockStyle.Fill, Name = "DetailsSplit", Size = new Size(1230, 780), SplitterWidth = 6,
-            SplitterDistance = 450, Panel1MinSize = 330, Panel2MinSize = 600
-        };
-        var middleSplit = new SplitContainer
+            Header = "项目名称", Width = new DataGridLength(150), Binding = new Binding("Project.Name"), FontSize = Ui.BodyFontSize
+        });
+        _projects.Columns.Add(new DataGridTextColumn
         {
-            Dock = DockStyle.Fill, Name = "FavoritesSplit", Orientation = Orientation.Horizontal, Size = new Size(450, 780),
-            SplitterWidth = 6, SplitterDistance = 340, Panel1MinSize = 190, Panel2MinSize = 200
-        };
-        _workspaceSplit = leftSplit;
-        _detailsSplit = rightSplit;
-        _favoritesSplit = middleSplit;
-        var favoritePanel = Ui.Table();
-        favoritePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        favoritePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        favoritePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        favoritePanel.Controls.Add(Ui.Heading("偏好项目"), 0, 0);
-        var createFolder = Ui.Button("新建文件夹", "NewFavoriteFolder", (_, _) => Run(CreateFavoriteFolderAsync));
-        var renameFolder = Ui.Button("重命名", "RenameFavoriteFolder", (_, _) => Run(RenameFavoriteFolderAsync));
-        var removeFavorite = Ui.Button("移除", "RemoveFavorite", (_, _) => Run(RemoveFavoriteAsync));
-        var moveUp = Ui.Button("上移", "MoveFavoriteUp", (_, _) => Run(() => MoveFavoriteAsync(-1)));
-        var moveDown = Ui.Button("下移", "MoveFavoriteDown", (_, _) => Run(() => MoveFavoriteAsync(1)));
-        _favoriteActions.AddRange([createFolder, renameFolder, removeFavorite, moveUp, moveDown]);
-        favoritePanel.Controls.Add(Ui.Toolbar(createFolder, renameFolder, removeFavorite, moveUp, moveDown), 0, 1);
-        favoritePanel.Controls.Add(_favorites, 0, 2);
-        middleSplit.Panel1.Controls.Add(favoritePanel);
+            Header = "相对路径", Width = new DataGridLength(1, DataGridLengthUnitType.Star),
+            Binding = new Binding(nameof(ProjectRow.RelativePath)), FontSize = Ui.BodyFontSize
+        });
+        _projects.LoadingRow += (_, args) => ToolTip.SetTip(args.Row, (args.Row.DataContext as ProjectRow)?.Project.FilePath);
+        var projectPanel = Pane(Ui.Heading("工作区项目"), _filter, _projectCount, _projects);
+        _favoritesSplit = Split(favoritePanel, projectPanel, 0.36, 136, 196, vertical: true);
+        _detailsSplit = Split(_favoritesSplit, CreateDetailsPanel(), 0.36, 300, 476);
+        _workspaceSplit = Split(workspacePanel, _detailsSplit, 0.15, 162, 792);
 
-        var projectPanel = Ui.Table();
-        projectPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        projectPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        projectPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        projectPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        projectPanel.Controls.Add(Ui.Heading("工作区项目"), 0, 0);
-        projectPanel.Controls.Add(_filter, 0, 1);
-        projectPanel.Controls.Add(_projectCount, 0, 2);
-        _projects.Columns.Add("项目名称", 160);
-        _projects.Columns.Add("相对路径", 380);
-        _projects.ShowItemToolTips = true;
-        projectPanel.Controls.Add(_projects, 0, 3);
-        middleSplit.Panel2.Controls.Add(projectPanel);
-        rightSplit.Panel1.Controls.Add(middleSplit);
-        rightSplit.Panel2.Controls.Add(CreateDetailsPanel());
-        leftSplit.Panel2.Controls.Add(rightSplit);
-        var tabs = new TabControl { Dock = DockStyle.Fill, Name = "MainTabs" };
-        var projectsPage = new TabPage("项目管理") { Name = "ProjectManagementPage", BackColor = Ui.Background };
-        var gitPage = new TabPage("Git仓库") { Name = "GitRepositoryPage", BackColor = Ui.Background };
-        projectsPage.Controls.Add(leftSplit);
-        gitPage.Controls.Add(CreateGitPanel());
-        tabs.TabPages.Add(projectsPage);
-        tabs.TabPages.Add(gitPage);
-        tabs.Selecting += (_, args) =>
+        _tabs.Items.Add(new TKCode.Arc.TabItem { Header = "项目管理", Name = "ProjectManagementPage", Content = _workspaceSplit });
+        _gitTab.Content = CreateGitPanel();
+        _tabs.Items.Add(_gitTab);
+        _tabs.SelectedIndex = 0;
+        _tabs.PropertyChanged += (_, args) =>
         {
-            if (args.TabPage == gitPage && (_busy || _closing)) args.Cancel = true;
+            if (args.Property == Avalonia.Controls.Primitives.SelectingItemsControl.SelectedIndexProperty && IsGitPage)
+                Run(RefreshGitAsync);
         };
-        tabs.Selected += (_, args) =>
-        {
-            if (args.TabPage == gitPage) Run(RefreshGitAsync);
-        };
-        root.Controls.Add(tabs, 0, 1);
-        root.Controls.Add(CreateFooter(), 0, 2);
-        Controls.Add(root);
+        Content = Pane(header, _tabs, CreateFooter(), fillIndex: 1, margin: 8);
     }
 
     private Control CreateFooter()
     {
-        var footer = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty,
-            Name = "Footer"
-        };
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _status.AutoSize = false;
-        _status.AutoEllipsis = true;
-        _status.TextAlign = ContentAlignment.MiddleLeft;
-        footer.Controls.Add(_status, 0, 0);
-        footer.Controls.Add(new Label
-        {
-            Text = "Copyright (C) 2026 AlexNiu", Name = "Copyright", AutoSize = true,
-            Anchor = AnchorStyles.Right, Margin = new Padding(8, 3, 4, 3), ForeColor = Color.DimGray
-        }, 1, 0);
-        var github = new Button
-        {
-            Name = "GitHubLink", Size = new Size(24, 24), Margin = new Padding(4, 3, 10, 3),
-            FlatStyle = FlatStyle.Flat, BackColor = Color.Transparent, Cursor = Cursors.Hand,
-            BackgroundImageLayout = ImageLayout.Zoom, AccessibleName = "GitHub：1847bell",
-            AccessibleDescription = "https://github.com/1847bell/"
-        };
-        github.FlatAppearance.BorderSize = 0;
-        using (var imageStream = typeof(MainForm).Assembly.GetManifestResourceStream("DelphiBuilder.Assets.GitHub.png")!)
-        using (var image = Image.FromStream(imageStream))
-            github.BackgroundImage = new Bitmap(image);
-        var toolTip = new ToolTip();
-        toolTip.SetToolTip(github, "https://github.com/1847bell/");
-        github.Click += (_, _) => OpenGitHub();
-        github.Disposed += (_, _) => { github.BackgroundImage?.Dispose(); toolTip.Dispose(); };
-        footer.Controls.Add(github, 2, 0);
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 8 };
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        footer.Children.Add(_status);
+        var copyright = new TextBlock { Text = "Copyright (C) 2026 AlexNiu", Name = "Copyright", VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(copyright, 1);
+        footer.Children.Add(copyright);
+        using var imageStream = typeof(MainForm).Assembly.GetManifestResourceStream("DelphiBuilder.Assets.GitHub.png")!;
+        var githubIcon = new Bitmap(imageStream);
+        Closed += (_, _) => githubIcon.Dispose();
+        var github = Ui.Button("", "GitHubLink", OpenGitHub);
+        github.Variant = TKCode.Arc.ButtonVariant.Ghost;
+        github.Padding = new Thickness(6, 3);
+        github.Content = new Image { Source = githubIcon, Width = 16, Height = 16 };
+        AutomationProperties.SetName(github, "GitHub：1847bell");
+        ToolTip.SetTip(github, "https://github.com/1847bell/");
+        Grid.SetColumn(github, 2);
+        footer.Children.Add(github);
         return footer;
     }
 
     private Control CreateDetailsPanel()
     {
-        var panel = Ui.Table();
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var targets = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,*"), ColumnSpacing = 8 };
+        var configLabel = FieldLabel("启用配置", _configuration);
+        var platformLabel = FieldLabel("平台", _platform);
+        targets.Children.Add(configLabel);
+        Grid.SetColumn(_configuration, 1);
+        targets.Children.Add(_configuration);
+        Grid.SetColumn(platformLabel, 2);
+        targets.Children.Add(platformLabel);
+        Grid.SetColumn(_platform, 3);
+        targets.Children.Add(_platform);
+        var path = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+        path.Children.Add(_outputPath);
+        Grid.SetColumn(_browseOutput, 1);
+        path.Children.Add(_browseOutput);
         _projectTitle.Name = "ProjectTitle";
-        panel.Controls.Add(_projectTitle, 0, 0);
-        panel.Controls.Add(_projectFile, 0, 1);
-        var fields = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, Padding = new Padding(0, 6, 0, 3) };
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        AddField(fields, "启用配置", _configuration, 0, 0);
-        AddField(fields, "平台", _platform, 2, 0);
-        AddField(fields, "版本号", _version, 0, 1);
-        fields.SetColumnSpan(_version, 3);
-        var path = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
-        path.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        path.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        path.Controls.Add(_outputPath, 0, 0);
-        path.Controls.Add(_browseOutput, 1, 0);
-        AddField(fields, "输出路径", path, 0, 2);
-        fields.SetColumnSpan(path, 3);
-        panel.Controls.Add(fields, 0, 2);
-        panel.Controls.Add(Ui.Toolbar(_build, _cancelBuild, _rescan, _save, _addFavorite, _openExplorer), 0, 3);
-        panel.Controls.Add(new Label
+        _projectFile.PropertyChanged += (_, args) =>
         {
-            Text = "配置切换立即生效；版本和路径需保存后写入项目文件。相对路径以项目目录为基准。",
-            Dock = DockStyle.Fill, AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 4, 3, 6),
-            MaximumSize = new Size(800, 0)
-        }, 0, 4);
-        panel.Controls.Add(Ui.Heading("编译日志"), 0, 5);
-        panel.Controls.Add(_log, 0, 6);
-        return panel;
+            if (args.Property == TextBlock.TextProperty) ToolTip.SetTip(_projectFile, _projectFile.Text);
+        };
+        ScrollViewer.SetHorizontalScrollBarVisibility(_log, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+        ScrollViewer.SetVerticalScrollBarVisibility(_log, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+        var note = new TextBlock
+        {
+            Text = "配置切换立即生效。版本和路径需保存后写入项目文件。相对路径以项目目录为基准。",
+            TextWrapping = TextWrapping.Wrap
+        };
+        return Pane(_projectTitle, _projectFile, targets, FieldRow("版本号", _version, _version),
+            FieldRow("输出路径", path, _outputPath),
+            Ui.CompactToolbar(_build, _cancelBuild, _rescan, _save, _addFavorite, _openExplorer), note, Ui.Heading("编译日志"), _log);
     }
 
-    private static void AddField(TableLayoutPanel table, string title, Control control, int column, int row)
+    private static ComboBox CompactComboBox(string name, bool editable = false)
     {
-        if (table.RowStyles.Count <= row) table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        table.Controls.Add(new Label { Text = title, AutoSize = true, Margin = new Padding(3, 8, 3, 8) }, column, row);
-        control.Margin = new Padding(3, 4, 3, 4);
-        table.Controls.Add(control, column + 1, row);
+        const double height = 28;
+        var comboBox = new ComboBox
+        {
+            Name = name, IsEditable = editable, MinHeight = height, Padding = new Thickness(12, 2, 0, 2),
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center
+        };
+        if (editable) comboBox.Resources["TextControlThemeMinHeight"] = height;
+        return comboBox;
+    }
+
+    private static TextBlock FieldLabel(string text, Control field)
+    {
+        var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetLabeledBy(field, label);
+        return label;
+    }
+
+    private static Grid FieldRow(string label, Control content, Control field)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
+        row.Children.Add(FieldLabel(label, field));
+        Grid.SetColumn(content, 1);
+        row.Children.Add(content);
+        return row;
+    }
+
+    private static Grid Pane(params Control[] rows) => Pane(rows, rows.Length - 1, 6);
+
+    private static Grid Pane(Control first, Control second, Control third, int fillIndex, int margin) =>
+        Pane([first, second, third], fillIndex, margin);
+
+    private static Grid Pane(Control[] rows, int fillIndex, int margin)
+    {
+        var pane = new Grid { Margin = new Thickness(margin), RowSpacing = 4 };
+        for (var index = 0; index < rows.Length; index++)
+        {
+            pane.RowDefinitions.Add(new RowDefinition(index == fillIndex ? GridLength.Star : GridLength.Auto));
+            Grid.SetRow(rows[index], index);
+            pane.Children.Add(rows[index]);
+        }
+        return pane;
     }
 
     private void RefreshFavorites(string? selectKey = null)
     {
-        selectKey ??= _favorites.SelectedNode?.Name;
-        var expandedKey = _favorites.Nodes.Cast<TreeNode>().FirstOrDefault(node => node.IsExpanded)?.Name;
+        selectKey ??= (_favorites.SelectedItem as TreeViewItem)?.Name;
+        var expandedKey = _favorites.Items.OfType<TreeViewItem>().FirstOrDefault(node => node.IsExpanded)?.Name;
         Suppress(() =>
         {
-            _favorites.BeginUpdate();
-            try
+            _favorites.Items.Clear();
+            TreeViewItem? selected = null;
+            foreach (var folder in _store.GetFavoriteFolders(_workspace?.Id ?? 0))
             {
-                _favorites.Nodes.Clear();
-                foreach (var folder in _store.GetFavoriteFolders(_workspace?.Id ?? 0))
+                var node = new TreeViewItem { Header = folder.Name, Name = "Folder" + folder.Id, Tag = folder };
+                foreach (var favorite in _store.GetFavorites(folder.Id))
                 {
-                    var node = new TreeNode(folder.Name) { Name = "folder:" + folder.Id, Tag = folder };
-                    foreach (var favorite in _store.GetFavorites(folder.Id))
-                        node.Nodes.Add(new TreeNode(favorite.Project.Name)
-                        {
-                            Name = "favorite:" + favorite.Id, Tag = favorite, ToolTipText = favorite.Project.FilePath
-                        });
-                    _favorites.Nodes.Add(node);
-                    if (node.Name == expandedKey) node.Expand();
+                    var child = new TreeViewItem { Header = favorite.Project.Name, Name = "Favorite" + favorite.Id, Tag = favorite };
+                    ToolTip.SetTip(child, favorite.Project.FilePath);
+                    node.Items.Add(child);
+                    if (child.Name == selectKey) selected = child;
                 }
-                if (selectKey is not null)
-                {
-                    var selected = _favorites.Nodes.Find(selectKey, true).FirstOrDefault();
-                    if (selected is not null) { _favorites.SelectedNode = selected; selected.EnsureVisible(); }
-                }
+                _favorites.Items.Add(node);
+                if (node.Name == selectKey) selected = node;
+                node.IsExpanded = node.Name == expandedKey;
             }
-            finally { _favorites.EndUpdate(); }
+            _favorites.SelectedItem = selected;
         });
     }
 
-    private Task CreateFavoriteFolderAsync()
+    private async Task CreateFavoriteFolderAsync()
     {
-        if (_workspace is null) return Task.CompletedTask;
-        using var dialog = new TextPrompt("新建偏好文件夹", "文件夹名称");
-        if (dialog.ShowDialog(this) == DialogResult.OK)
+        if (_workspace is not { } workspace) return;
+        if (await Ui.PromptAsync(this, "新建偏好文件夹", "文件夹名称") is { } name)
         {
-            var folder = _store.AddFavoriteFolder(_workspace.Id, dialog.Value);
-            RefreshFavorites("folder:" + folder.Id);
+            var folder = _store.AddFavoriteFolder(workspace.Id, name);
+            RefreshFavorites("Folder" + folder.Id);
         }
-        return Task.CompletedTask;
     }
 
-    private Task RenameFavoriteFolderAsync()
+    private async Task RenameFavoriteFolderAsync()
     {
-        var folder = _favorites.SelectedNode?.Tag as FavoriteFolderRecord
-            ?? _favorites.SelectedNode?.Parent?.Tag as FavoriteFolderRecord;
-        if (folder is null) return Task.CompletedTask;
-        using var dialog = new TextPrompt("重命名偏好文件夹", "文件夹名称", folder.Name);
-        if (dialog.ShowDialog(this) == DialogResult.OK)
+        var selected = _favorites.SelectedItem as TreeViewItem;
+        var folder = selected?.Tag as FavoriteFolderRecord ?? (selected?.Parent as TreeViewItem)?.Tag as FavoriteFolderRecord;
+        if (folder is null) return;
+        if (await Ui.PromptAsync(this, "重命名偏好文件夹", "文件夹名称", folder.Name) is { } name)
         {
-            _store.RenameFavoriteFolder(folder.Id, dialog.Value);
-            RefreshFavorites("folder:" + folder.Id);
+            _store.RenameFavoriteFolder(folder.Id, name);
+            RefreshFavorites("Folder" + folder.Id);
         }
-        return Task.CompletedTask;
     }
 
-    private Task RemoveFavoriteAsync()
+    private async Task RemoveFavoriteAsync()
     {
-        switch (_favorites.SelectedNode?.Tag)
+        switch ((_favorites.SelectedItem as TreeViewItem)?.Tag)
         {
             case FavoriteFolderRecord folder:
-                if (MessageBox.Show(this, $"移除偏好文件夹“{folder.Name}”及其中所有引用？\n不会删除磁盘中的项目文件。", "移除偏好文件夹",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return Task.CompletedTask;
+                if (!await Ui.ConfirmAsync(this, "移除偏好文件夹", $"移除偏好文件夹“{folder.Name}”及其中所有引用？\n不会删除磁盘中的项目文件。", "移除")) return;
                 _store.RemoveFavoriteFolder(folder.Id);
                 break;
             case FavoriteRecord favorite:
@@ -255,12 +232,11 @@ public sealed partial class MainForm
                 break;
         }
         RefreshFavorites();
-        return Task.CompletedTask;
     }
 
     private Task MoveFavoriteAsync(int delta)
     {
-        switch (_favorites.SelectedNode?.Tag)
+        switch ((_favorites.SelectedItem as TreeViewItem)?.Tag)
         {
             case FavoriteFolderRecord folder: _store.MoveFavoriteFolder(folder.Id, delta); break;
             case FavoriteRecord favorite: _store.MoveFavorite(favorite.Id, delta); break;
@@ -271,18 +247,27 @@ public sealed partial class MainForm
 
     private async Task AddFavoriteAsync()
     {
-        if (_activeProject is null || _workspace is null) return;
-        var folders = _store.GetFavoriteFolders(_workspace.Id);
+        if (_activeProject is not { } project || _workspace is not { } workspace) return;
+        var folders = _store.GetFavoriteFolders(workspace.Id);
         if (folders.Count == 0)
         {
             await CreateFavoriteFolderAsync();
-            folders = _store.GetFavoriteFolders(_workspace.Id);
+            folders = _store.GetFavoriteFolders(workspace.Id);
             if (folders.Count == 0) return;
         }
-        using var dialog = new FavoriteFolderPicker(folders);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        _store.AddFavorite(dialog.FolderId, _activeProject.Id);
-        RefreshFavorites("folder:" + dialog.FolderId);
-        _status.Text = "已添加偏好：" + _activeProject.Name;
+        var picker = new ComboBox
+        {
+            Name = "FavoriteFolderChoice", ItemsSource = folders, SelectedIndex = 0,
+            DisplayMemberBinding = new Binding(nameof(FavoriteFolderRecord.Name)), HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        var body = new StackPanel { Margin = new Thickness(20), Spacing = 12, Children = { FieldLabel("选择偏好文件夹", picker), picker } };
+        var dialog = Ui.Dialog("添加到偏好文件夹", "FavoriteFolderPicker", body, 425);
+        var ok = Ui.Button("添加", "FavoriteFolderOk", () => dialog.Close(picker.SelectedItem));
+        ok.IsDefault = true;
+        body.Children.Add(Ui.Toolbar(ok, Ui.Button("取消", "FavoriteFolderCancel", dialog.Close)));
+        if (await dialog.ShowDialog<FavoriteFolderRecord?>(this) is not { } folder) return;
+        _store.AddFavorite(folder.Id, project.Id);
+        RefreshFavorites("Folder" + folder.Id);
+        _status.Text = "已添加偏好：" + project.Name;
     }
 }

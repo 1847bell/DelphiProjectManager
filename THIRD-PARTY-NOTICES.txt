@@ -13,6 +13,12 @@ Package: https://www.nuget.org/packages/Microsoft.Data.Sqlite.Core/10.0.5
 MIT License
 
 Copyright (c) Microsoft Corporation. All rights reserved.
+Copyright (c) 2026 TKCode.Arc contributors (TKCode.Arc, Core and Foundation)
+Copyright (c) AvaloniaUI OÜ All Rights Reserved (Avalonia and DataGrid)
+Copyright (c) 2021 Nikita Tsukanov (MicroCom.Runtime)
+Copyright 2006 Alp Toker <alp@atoker.com> (Tmds.DBus.Protocol)
+Copyright 2010 Other Contributors (Tmds.DBus.Protocol)
+Copyright 2016 Tom Deseyn <tom.deseyn@gmail.com> (Tmds.DBus.Protocol)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -31,6 +37,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+TKCode.Arc: https://github.com/AIDotNet/TKCode.Arc
+Avalonia: https://github.com/AvaloniaUI/Avalonia
+Avalonia DataGrid: https://github.com/AvaloniaUI/Avalonia.Controls.DataGrid
+MicroCom.Runtime: https://github.com/kekekeks/MicroCom
+Tmds.DBus.Protocol: https://github.com/tmds/Tmds.DBus
+The licenses/ directory contains notices supplied with TKCode.Arc and the
+licenses for ANGLE, HarfBuzzSharp and SkiaSharp, including bundled native code.
 
 SQLitePCLRaw.bundle_e_sqlite3 / core / provider.e_sqlite3 / lib.e_sqlite3 2.1.14
 License: Apache-2.0 (as declared by the NuGet packages)

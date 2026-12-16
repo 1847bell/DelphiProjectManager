@@ -1,82 +1,81 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+
 namespace DelphiBuilder;
 
 public sealed partial class MainForm
 {
-    private readonly ListView _gitFiles = new()
+    private readonly DataGrid _gitFiles = CreateGitGrid("GitChangedFiles", nameof(GitFileRow.Path));
+
+    private sealed record GitFileRow(GitChange Change)
     {
-        Dock = DockStyle.Fill, Name = "GitChangedFiles", View = View.Details, HeaderStyle = ColumnHeaderStyle.Nonclickable,
-        BorderStyle = BorderStyle.FixedSingle, FullRowSelect = true, MultiSelect = false, HideSelection = false, ShowItemToolTips = true
-    };
+        public string Status => $"{Change.Index}{Change.Worktree}";
+        public string Path { get; } = GitFileLabel(Change);
+    }
 
     private Control CreateGitChangesPanel()
     {
-        var columns = Ui.Table(2);
-        columns.Padding = columns.Margin = Padding.Empty;
-        columns.ColumnStyles[0].Width = 47;
-        columns.ColumnStyles[1].Width = 53;
-        columns.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        columns.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        columns.Controls.Add(Ui.Heading("分支"), 0, 0);
-        columns.Controls.Add(Ui.Heading("当前未提交文件列表"), 1, 0);
-        columns.Controls.Add(_gitBranches, 0, 1);
-        columns.Controls.Add(_gitFiles, 1, 1);
+        var columns = new Grid { ColumnDefinitions = new("47*,53*"), RowDefinitions = new("Auto,*"), ColumnSpacing = 8, RowSpacing = 4 };
+        var branchHeading = Ui.Heading("分支");
+        var filesHeading = Ui.Heading("当前未提交文件列表");
+        var branchBorder = new Border { Child = _gitBranches, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
+        columns.Children.Add(branchHeading);
+        columns.Children.Add(filesHeading);
+        columns.Children.Add(branchBorder);
+        columns.Children.Add(_gitFiles);
+        Grid.SetColumn(filesHeading, 1);
+        Grid.SetRow(branchBorder, 1);
+        Grid.SetColumn(_gitFiles, 1);
+        Grid.SetRow(_gitFiles, 1);
 
-        _gitFiles.Columns.Add("状态");
-        _gitFiles.Columns.Add("文件");
-        _gitFiles.ClientSizeChanged += (_, _) => SizeGitFileColumns();
-        _gitFiles.DpiChangedAfterParent += (_, _) => SizeGitFileColumns();
-        SizeGitFileColumns();
-        var menu = new ContextMenuStrip { Name = "GitFileActions", Font = Font };
-        var discard = menu.Items.Add("放弃更改");
-        discard.Name = "GitDiscardFile";
+        _gitFiles.Columns.Add(GitColumn("状态", nameof(GitFileRow.Status), new DataGridLength(76)));
+        _gitFiles.Columns.Add(GitColumn("文件", nameof(GitFileRow.Path), new DataGridLength(1, DataGridLengthUnitType.Star)));
+        _gitFiles.BorderThickness = new Thickness(1);
+        _gitFiles.BorderBrush = Brushes.Gray;
+        var discard = new MenuItem { Header = "放弃更改", Name = "GitDiscardFile" };
         discard.Click += (_, _) =>
         {
-            if (_gitFiles.SelectedItems.Count == 1 && _gitFiles.SelectedItems[0].Tag is GitChange change)
-                Run(() => DiscardGitFileAsync(change));
+            if (_gitFiles.SelectedItem is GitFileRow row)
+                Run(() => DiscardGitFileAsync(row.Change));
         };
-        _gitFiles.MouseClick += (_, args) =>
+        var menu = new MenuFlyout { Items = { discard } };
+        _gitFiles.AddHandler(PointerReleasedEvent, (_, args) =>
         {
-            if (args.Button != MouseButtons.Right || _gitFiles.GetItemAt(args.X, args.Y) is not { } item) return;
-            item.Selected = item.Focused = true;
-            menu.Show(_gitFiles, args.Location);
-        };
-        _gitFiles.Disposed += (_, _) => menu.Dispose();
+            if (args.InitialPressMouseButton != MouseButton.Right || args.Source is not Visual source ||
+                source.FindAncestorOfType<DataGridRow>(includeSelf: true) is not { DataContext: GitFileRow row } container) return;
+            _gitFiles.Focus();
+            _gitFiles.SelectedItem = row;
+            menu.ShowAt(container, showAtPointer: true);
+            args.Handled = true;
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
         return columns;
-    }
-
-    private void SizeGitFileColumns()
-    {
-        var status = _gitFiles.LogicalToDeviceUnits(56);
-        _gitFiles.Columns[0].Width = status;
-        _gitFiles.Columns[1].Width = Math.Max(0, _gitFiles.ClientSize.Width - status - _gitFiles.LogicalToDeviceUnits(20));
     }
 
     private void FillGitFiles(GitChanges changes, string? selectedPath)
     {
-        _gitFiles.BeginUpdate();
-        try
-        {
-            foreach (var change in changes.Files)
-            {
-                var label = change.OriginalPath is { } original ? $"{original} → {change.Path}" : change.Path;
-                var item = new ListViewItem([$"{change.Index}{change.Worktree}", label]) { Tag = change, ToolTipText = label };
-                _gitFiles.Items.Add(item);
-                if (change.Path == selectedPath) item.Selected = true;
-            }
-        }
-        finally { _gitFiles.EndUpdate(); }
+        var rows = changes.Files.Select(change => new GitFileRow(change)).ToArray();
+        _gitFiles.ItemsSource = rows;
+        if (selectedPath is not null)
+            _gitFiles.SelectedItem = rows.FirstOrDefault(row => row.Change.Path == selectedPath);
     }
 
     private async Task DiscardGitFileAsync(GitChange change)
     {
-        if (_workspace is not { } workspace || _git is not { } git || !await ConfirmEditsAsync()) return;
-        if (!ConfirmGitDiscard(change.OriginalPath is { } original ? $"{original} → {change.Path}" : change.Path)) return;
-        try { await git.DiscardAsync(_gitCurrent?.Name, [change], all: false); }
+        if (_workspace is not { } workspace || _git is not { } git) return;
+        var branch = _gitCurrent?.Name;
+        if (!await ConfirmEditsAsync() || !await ConfirmGitDiscardAsync(GitFileLabel(change))) return;
+        try { await git.DiscardAsync(branch, [change], all: false); }
         finally { await RescanWorkspaceAsync(workspace); }
         _status.Text = "Git · 已放弃文件更改";
     }
 
-    private bool ConfirmGitDiscard(string scope) => MessageBox.Show(this,
-        $"确认放弃更改？此功能无法回退。\n\n{scope}", "放弃更改", MessageBoxButtons.YesNo,
-        MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    private static string GitFileLabel(GitChange change) =>
+        change.OriginalPath is { } original ? $"{original} → {change.Path}" : change.Path;
+
+    private Task<bool> ConfirmGitDiscardAsync(string scope) => Ui.ConfirmAsync(this, "放弃更改",
+        $"确认放弃更改？此功能无法回退。\n\n{scope}", "放弃更改");
 }
